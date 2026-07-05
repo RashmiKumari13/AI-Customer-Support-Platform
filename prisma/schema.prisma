@@ -1,0 +1,93 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String   // In a real app we'd hash this
+  name      String
+  role      String   @default("agent") // admin, agent
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupportAgent {
+  id          String   @id @default("default-agent")
+  name        String   @default("AI Assistant")
+  systemPrompt String   @default("You are a helpful customer support agent. Answer user questions based on the provided context. If you cannot find the answer, or if the user asks to speak to a human or has a complaint, escalate the query to a human agent by calling the create_ticket tool.")
+  temperature Float    @default(0.7)
+  tools       String   @default("search_knowledge_base,check_order_status,create_ticket") // comma separated list
+  greeting    String   @default("Hello! How can I help you today?")
+  updatedAt   DateTime @updatedAt
+}
+
+model Document {
+  id        String   @id @default(uuid())
+  title     String
+  sourceUrl String?
+  content   String
+  createdAt DateTime @default(now())
+  chunks    DocumentChunk[]
+}
+
+model DocumentChunk {
+  id          String   @id @default(uuid())
+  documentId  String
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  content     String
+  embedding   String   // JSON string representing float array
+  index       Int      // position in document
+}
+
+model Conversation {
+  id         String   @id @default(uuid())
+  customerEmail String
+  customerName  String?
+  status     String   @default("active") // active, waiting_for_agent, resolved
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  messages   Message[]
+  tickets    Ticket[]
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String       // user, assistant, system, human_agent
+  content        String
+  createdAt      DateTime     @default(now())
+  metadata       String?      // JSON string for additional metadata like tool calls or source citations
+}
+
+model Ticket {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  subject        String
+  description    String
+  status         String       @default("open") // open, closed
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model CustomerOrder {
+  id          String   @id // e.g. ORD-12345
+  customerEmail String
+  productName String
+  status      String   // shipped, processing, delivered, cancelled
+  carrier     String?
+  trackingNum String?
+  eta         DateTime?
+  price       Float
+  createdAt   DateTime @default(now())
+}
